@@ -130,6 +130,23 @@ as a reference on how to do this:
 The frontend of `MyIPTV` is developed with `Vue` and `Ant Design Vue`, I'm not
 good at frontend, that's only basic features have been implemented. 
 
+Use [Bun](https://bun.sh) to develop or build the frontend:
+
+```shell
+cd webui
+bun install --frozen-lockfile
+bun run dev
+# For a production build:
+bun run build
+```
+
+The development server proxies API requests to `http://192.168.1.2:7709` by
+default. Set `MYIPTV_BACKEND` to use a different backend, for example:
+
+```shell
+MYIPTV_BACKEND=http://127.0.0.1:7709 bun run dev
+```
+
 The backend is developed with `Go`, without any third party dependencies, and
 will not add one in the future.
 

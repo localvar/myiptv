@@ -10,16 +10,17 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - uses: pnpm/action-setup@v4
+    - uses: oven-sh/setup-bun@v2
       with:
-        version: 9
-        run_install: |
-          - recursive: true
-          - cwd: ./webui
+        bun-version: 1.4.5
+
+    - name: Install webui dependencies
+      working-directory: ./webui
+      run: bun install --frozen-lockfile
 
     - name: Build webui
       working-directory: ./webui
-      run: pnpm build
+      run: bun run build
 
     - name: Get version
       id: get_version

@@ -100,6 +100,23 @@ $ ./myiptv
 
 `MyIPTV` 前端是用 Vue + Ant Design Vue 开发的，我个人不擅长前端，所以只是完成了基本功能，希望有擅长前端的同学帮助改进。
 
+使用 [Bun](https://bun.sh) 开发或构建前端：
+
+```shell
+cd webui
+bun install --frozen-lockfile
+bun run dev
+# 构建生产版本：
+bun run build
+```
+
+开发服务器默认将 API 请求代理到 `http://192.168.1.2:7709`。可以通过
+`MYIPTV_BACKEND` 指定其他后端地址，例如：
+
+```shell
+MYIPTV_BACKEND=http://127.0.0.1:7709 bun run dev
+```
+
 后端使用的 Go，刻意没有使用任何第三方库，后续也将坚持这一原则。
 
 UDP 数据包解析部分是从 udpxy 抄过来的，在此对 udpxy 的作者表示感谢。
