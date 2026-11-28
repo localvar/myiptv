@@ -70,8 +70,8 @@ value is "{LAN IP of the soft router}:7709", e.g. `192.168.1.2:7709`.
 ## IMPORT & EXPORT CHANNELS
 
 We can import/export the channel list from the "Channel Management" page of the
-admin UI. The imported/exported file is in CSV format, lines start with `#` are
-comments, below is an example file:
+admin UI. Import supports CSV and M3U8; export uses CSV. In CSV files,
+lines starting with `#` are comments. Below is an example file:
 
 ```
 #Group,Name,DisplayName,Hide,Logo,Source

@@ -4,7 +4,7 @@
 			<a-flex justify="space-between" style="margin: 5px 5px">
 				<a-space-compact block>
 					<a-button block type="primary" :icon="h(SaveOutlined)" @click="onSave">保存</a-button>
-					<a-upload accept="text/plain,text/csv" :showUploadList="false" :beforeUpload="onImport">
+					<a-upload accept=".csv,.m3u,.m3u8,text/plain,text/csv,application/vnd.apple.mpegurl,application/x-mpegurl" :showUploadList="false" :beforeUpload="onImport">
 						<a-tooltip title="导入频道列表">
 							<a-button :icon="h(UploadOutlined)" />
 						</a-tooltip>
@@ -101,7 +101,7 @@
 </template>
 
 <script setup lang="ts">
-
+import { CsvError, parse } from 'csv-parse/browser/esm/sync';
 import { ref, h, onMounted } from 'vue';
 import { App } from 'ant-design-vue';
 import type { MenuProps, UploadProps } from 'ant-design-vue';
@@ -362,58 +362,184 @@ const onSave = () => {
 	});
 }
 
-const doImport = (data: string) => {
-	const lines = data.split('\n')
-		.map((line) => line.trim())
-		.filter((line) => line && !line.startsWith('#'));
+interface M3UChannel {
+	group: string;
+	name: string;
+	displayName: string;
+	logo: string;
+}
+
+function parseExtInf(line: string): M3UChannel | null {
+	let quote = '';
+	let separator = -1;
+	for (let i = 0; i < line.length; i++) {
+		const char = line[i];
+		if (quote) {
+			quote = (char === quote) ? '' : quote;
+		} else if (char === '"' || char === "'") {
+			quote = char;
+		} else if (char === ',') {
+			separator = i;
+			break;
+		}
+	}
+
+	if (separator < 0) {
+		return null;
+	}
+
+	const displayName = line.slice(separator + 1).trim();
+	if (!displayName) {
+		return null;
+	}
+
+	const attributes: Record<string, string> = {};
+	const metadata = line.slice(0, separator);
+	const pattern = /(?:^|\s)([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s,]+))/g;
+	for (const match of metadata.matchAll(pattern)) {
+		attributes[match[1].toLowerCase()] = (match[2] ?? match[3] ?? match[4]).trim();
+	}
+	const name = attributes['tvg-name'] || attributes['tvg-id'];
+	if (!name) {
+		return null;
+	}
+
+	return {
+		group: attributes['group-title'] || '未分组',
+		name,
+		displayName: displayName,
+		logo: attributes['tvg-logo'] || '',
+	};
+}
+
+function importM3U(data: string, groups: ChannelGroup[]): boolean {
+	let entry: M3UChannel | null = null;
+	let hasError = false;
+	let imported = false;
+
+	for (const rawLine of data.split('\n')) {
+		const line = rawLine.trim();
+		if (!line) {
+			continue;
+		}
+
+		if (/^#EXTINF\s*:/i.test(line)) {
+			hasError = hasError || !!entry;
+			entry = parseExtInf(line);
+			hasError = hasError || !entry;
+			continue;
+		}
+
+		if (line.startsWith('#')) {
+			continue;
+		}
+		
+		if (!entry) {
+			hasError = true;
+			continue;
+		}
+
+		let grp = groups.find(grp => grp.name === entry!.group);
+		if (!grp) {
+			grp = { name: entry.group, channels: [] };
+			groups.push(grp);
+		}
+		let ch = grp.channels.find(ch => ch.name.toLowerCase() === entry!.name.toLowerCase());
+		if (ch) {
+			ch.name = entry!.name;
+			ch.displayName = entry!.displayName;
+			ch.logo = entry!.logo;
+			if (!ch.sources.includes(line)) {
+				ch.sources.push(line);
+			}
+		} else {
+			ch = {
+				name: entry!.name,
+				displayName: entry!.displayName,
+				logo: entry!.logo,
+				hide: false,
+				sources: [line],
+				selected: false,
+			};
+			grp.channels.push(ch);
+		}
+
+		imported = true;
+		entry = null;
+	}
+
+	return hasError || !!entry || !imported;
+}
+
+function importCSV(data: string, groups: ChannelGroup[]): boolean {
+	let records: string[][];
+	try {
+		records = parse(data, {
+			bom: true,
+			comment: '#',
+			comment_no_infix: true,
+			skip_empty_lines: true,
+			trim: true,
+			relax_column_count: true,
+		});
+	} catch (error) {
+		if (error instanceof CsvError) return true;
+		throw error;
+	}
 
 	let hasErr = false;
 
-	for (const line of lines) {
-		const fields = line.split(',');
+	for (const fields of records) {
 		if (fields.length < 6) {
 			hasErr = true;
 			continue;
 		}
 
-		const grpName = fields[0].trim();
-		const name = fields[1].trim();
-		const displayName = fields[2].trim();
+		const grpName = fields[0];
+		const name = fields[1];
+		const displayName = fields[2];
 		const hide = ['是', 'y', 'yes', 't', 'true'].includes(fields[3].trim().toLowerCase());
-		const logo = fields[4].trim();
-		const src = fields[5].trim();
+		const logo = fields[4];
+		const src = fields[5];
 
-		if (!grpName || !name || !src) {
+		if (!grpName.trim() || !name.trim() || !src.trim()) {
 			hasErr = true;
 			continue;
 		}
 
-		let grp = groups.value.find((grp) => grp.name === grpName);
+		let grp = groups.find((grp) => grp.name === grpName);
 		if (!grp) {
 			grp = {name: grpName, channels: []};
-			groups.value.push(grp);
+			groups.push(grp);
 		}
 
 		let ch = grp.channels.find((ch) => ch.name.toLowerCase() === name.toLowerCase());
-		if (!ch) {
-			ch = {name, displayName, hide, logo, sources: [src], selected: false};
-			grp.channels.push(ch);
-		} else {
+		if (ch) {
 			ch.displayName = displayName;
 			ch.hide = hide;
 			ch.logo = logo;
 			if (!ch.sources.includes(src)) {
 				ch.sources.push(src);
 			}
+		} else {
+			ch = {name, displayName, hide, logo, sources: [src], selected: false};
+			grp.channels.push(ch);
 		}
 	}
+
+	return hasErr;
+}
+
+const doImport = (data: string, fileName: string) => {
+	const isCSV = (/\.csv$/i.test(fileName)) || (!/^\s*#EXT(?:M3U|INF\b)/im.test(data));
+	const hasErr = isCSV ? importCSV(data, groups.value) : importM3U(data, groups.value);
 
 	if (!selectedGroup.value && groups.value.length > 0) {
 		selectedGroup.value = groups.value[0];
 	}
 
 	if (hasErr) {
-		message.warning('导入成功，但文件格式有错误，请仔细检查导入结果。');
+		message.warning('导入完成，但文件格式有错误或没有有效频道，请仔细检查导入结果。');
 	} else {
 		message.success('导入成功。');
 	}
@@ -423,26 +549,36 @@ const onImport: UploadProps['beforeUpload'] = (file) => {
 	return new Promise((_, reject) => {
 		const reader = new FileReader();
 		reader.onload = (e) => {
-			doImport(e.target?.result as string);
+			doImport(e.target?.result as string, file.name);
 			reject(); // reject because we don't want to upload the file
+		};
+		reader.onerror = () => {
+			message.error('读取文件失败。');
+			reject();
 		};
 		reader.readAsText(file);
 	});
 }
 
 const onExport = () => {
-	let data = '#频道组,频道名称,显示名称,是否隐藏,台标,节目源\n';
+	const quote = (f: string) => /[# ,"\r\n\t]/.test(f) ? `"${f.replace(/"/g, '""')}"` : f;
+
+	let csv = '#频道组,频道名称,显示名称,是否隐藏,台标,节目源\n';
 	groups.value.forEach((grp) => {
+		const grpName = quote(grp.name);
 		grp.channels.forEach((ch) => {
+			const chName = quote(ch.name);
+			const displayName = ch.displayName ? quote(ch.displayName) : '';
+			const hide = ch.hide ? '是' : '否';
+			const logo = ch.logo ? quote(ch.logo) : '';
 			ch.sources.forEach((src) => {
-				data += `${grp.name},${ch.name},${ch.displayName || ''},${ch.hide ? '是' : '否'},${ch.logo || ''},${src}\n`;
+				csv += [grpName, chName, displayName, hide, logo, quote(src)].join(',') + '\n'
 			});
 		});
 	});
-
 	const a = document.createElement('a');
 	a.download = 'channels.csv';
-	a.href = URL.createObjectURL(new Blob([data], {type: 'text/csv'}));
+	a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'}));
 	a.style.display = 'none';
 	document.body.appendChild(a);
 	a.click();

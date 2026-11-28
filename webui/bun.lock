@@ -9,6 +9,7 @@
         "@types/sortablejs": "^1.15.8",
         "ant-design-vue": "^4.2.3",
         "axios": "^1.7.2",
+        "csv-parse": "^7.0.3",
         "dayjs": "^1.11.11",
         "mpegts.js": "^1.7.3",
         "sortablejs": "^1.15.2",
@@ -219,6 +220,8 @@
     "core-js": ["core-js@3.37.1", "", { "hasInstallScript": true }, "sha512-Xn6qmxrQZyB0FFY8E3bgRXei3lWDJHhvI+u0q9TKIYM49G8pAr0FgnnrFRAmsbptZL1yxRADVXn+x5AGsbBfyw=="],
 
     "csstype": ["csstype@3.1.3", "", {}, "sha512-M1uQkMl8rQK/szD0LNhtqxIPLpimGm8sOBwU7lLnCpSbTyY3yeU1Vc7l4KT5zT4s/yOxHH5O7tIuuLOCnLADRw=="],
+
+    "csv-parse": ["csv-parse@7.0.3", "", {}, "sha512-YFd3QM/yo17vH91L1IOZuvl09zM0zEEtdfTcOCKWcMdM++MNaQSyp09slXyFCLaPXvHstQFx/xC8myiFHSMUvw=="],
 
     "dayjs": ["dayjs@1.11.11", "", {}, "sha512-okzr3f11N6WuqYtZSvm+F776mB41wRZMhKP+hc34YdW+KmtYYK9iqvHSwo2k9FEH3fhGXvOPV6yz2IcSrfRUDg=="],
 

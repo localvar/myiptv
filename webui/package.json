@@ -13,6 +13,7 @@
     "@types/sortablejs": "^1.15.8",
     "ant-design-vue": "^4.2.3",
     "axios": "^1.7.2",
+    "csv-parse": "^7.0.3",
     "dayjs": "^1.11.11",
     "mpegts.js": "^1.7.3",
     "sortablejs": "^1.15.2",
