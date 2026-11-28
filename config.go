@@ -44,7 +44,15 @@ type Config struct {
 	// HTTP server address, including IP address and port
 	ServerAddr string `json:"serverAddr,omitempty"`
 
-	// EPG URL, default is 'http://epg.51zmt.top:8000/e.xml'
+	// EPG URL, both raw XML and gzipped XML are supported.
+	// Default is 'https://gitee.com/taksssss/tv/raw/main/epg/51zmt.xml.gz',
+	// you may change it to another URL if needed, such as:
+	// - http://epg.51zmt.top:8000/e.xml.gz
+	// - http://epg.51zmt.top:8000/e1.xml.gz
+	// - http://epg.51zmt.top:8000/e2.xml.gz
+	// - https://gitee.com/taksssss/tv/raw/main/epg/112114.xml.gz
+	// - https://gitee.com/taksssss/tv/raw/main/epg/51zmte1.xml.gz
+	// - https://gitee.com/taksssss/tv/raw/main/epg/epgpw_cn.xml.gz
 	EPGURL string `json:"epgURL,omitempty"`
 
 	// name of the multicast interface
@@ -113,7 +121,7 @@ func findBestIP(m map[string][]string) string {
 // populateDefault populates default values to the configuration.
 func (cfg *Config) populateDefault() {
 	if cfg.EPGURL == "" {
-		cfg.EPGURL = "http://epg.51zmt.top:8000/e.xml"
+		cfg.EPGURL = "https://gitee.com/taksssss/tv/raw/main/epg/51zmt.xml.gz"
 	}
 
 	if cfg.McastPacketSize <= 0 {

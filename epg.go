@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"compress/gzip"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
@@ -32,6 +34,18 @@ func doUpdateEPG() error {
 	}
 	defer resp.Body.Close()
 
+	br := bufio.NewReader(resp.Body)
+	var body io.Reader = br
+	if magic, err := br.Peek(2); err != nil {
+		return err
+	} else if len(magic) < 2 {
+		return fmt.Errorf("failed to peek EPG response magic bytes")
+	} else if magic[0] != 0x1f || magic[1] != 0x8b {
+		// no op
+	} else if body, err = gzip.NewReader(br); err != nil {
+		return err
+	}
+
 	newEPGs := make(map[string][]Programme)
 	channelGroupForEach(func(group *ChannelGroup) {
 		for _, ch := range group.Channels {
@@ -43,7 +57,7 @@ func doUpdateEPG() error {
 	now := time.Now()
 	today := Date(now)
 
-	decoder := xml.NewDecoder(resp.Body)
+	decoder := xml.NewDecoder(body)
 	for {
 		var st xml.StartElement
 		if t, err := decoder.Token(); err == io.EOF {
@@ -140,11 +154,21 @@ func doUpdateEPG() error {
 }
 
 func updateEPG(force bool) error {
+	if getConfig().EPGURL == "" {
+		return nil
+	}
+
 	epgLock.Lock()
 	defer epgLock.Unlock()
 
-	if !force && time.Since(lastEPGUpdateTime) < 3*time.Hour {
-		return nil
+	if !force {
+		if len(epgs) == 0 {
+			if time.Since(lastEPGUpdateTime) < 10*time.Minute {
+				return nil
+			}
+		} else if time.Since(lastEPGUpdateTime) < 6*time.Hour {
+			return nil
+		}
 	}
 
 	err := doUpdateEPG()

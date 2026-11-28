@@ -21,9 +21,7 @@ func listChannelsInM3U8(w http.ResponseWriter, _ *http.Request) {
 
 	w.Header().Set("Content-Type", "application/x-mpegURL;charset=UTF-8")
 
-	id := 1
 	fmt.Fprintln(w, "#EXTM3U")
-
 	channelGroupForEach(func(group *ChannelGroup) {
 		for _, ch := range group.Channels {
 			if ch.Hide || len(ch.Sources) == 0 {
@@ -35,17 +33,17 @@ func listChannelsInM3U8(w http.ResponseWriter, _ *http.Request) {
 				dn = ch.Name
 			}
 
-			fmt.Fprintf(w,
-				`#EXTINF:-1 tvg-id="%d" tvg-name="%s" tvg-logo="%s" group-title="%s",%s`,
-				id,
-				ch.Name,
-				ch.Logo,
-				group.Name,
-				dn)
-			fmt.Fprintln(w)
-
-			writeSourceURL(w, cfg.ServerAddr, ch.Sources[0])
-			id++
+			for _, src := range ch.Sources {
+				fmt.Fprintf(w,
+					`#EXTINF:-1 tvg-id="%s" tvg-name="%s" tvg-logo="%s" group-title="%s",%s`,
+					ch.Name,
+					ch.Name,
+					ch.Logo,
+					group.Name,
+					dn)
+				fmt.Fprintln(w)
+				writeSourceURL(w, cfg.ServerAddr, src)
+			}
 		}
 	})
 }
