@@ -44,7 +44,7 @@ func extractPayload(pkt []byte) []byte {
 
 	// packet too short
 	if len(pkt) < hdrLen {
-		slog.Debug("RTP packet too short")
+		slog.Debug("RTP packet is shorter than minimal header length")
 		return nil
 	}
 
@@ -62,6 +62,12 @@ func extractPayload(pkt []byte) []byte {
 	// add length of extention headers
 	if pkt[0]&0x10 != 0 {
 		hdrLen += 4 * ((int(pkt[14]) << 8) + int(pkt[14+1]))
+	}
+
+	// header may grow beyond the packet because of extension headers
+	if len(pkt) < hdrLen {
+		slog.Debug("RTP packet is shorter than header length")
+		return nil
 	}
 
 	// unknown payload
