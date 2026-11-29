@@ -43,7 +43,7 @@ func run() {
 		err := srv.ListenAndServe()
 		if err != nil && err != http.ErrServerClosed {
 			slog.Error(
-				"relay server closed unexpectly",
+				"relay server closed unexpectedly",
 				slog.String("error", err.Error()),
 			)
 			os.Exit(1)

@@ -84,7 +84,7 @@ func extractPayload(pkt []byte) []byte {
 	return pkt[hdrLen:]
 }
 
-// relayBuffer is a buffer for relaying multicast IPTV channel
+// relayBuffer is a buffer for relaying a multicast IPTV channel
 type relayBuffer struct {
 	ref atomic.Int32
 	buf []byte
@@ -107,7 +107,7 @@ func (rb *relayBuffer) Release() {
 	}
 }
 
-// relayBufPool is the buffer pool for relay, to improve performance
+// relayBufPool is the buffer pool for relays, to improve performance
 var relayBufPool = sync.Pool{
 	New: func() any {
 		rb := relayBuffer{}
@@ -305,7 +305,7 @@ func mcastConnect(w http.ResponseWriter, r *http.Request) (*mcastConn, bool) {
 	// relays of different groups sharing the same port would forward the
 	// mixed streams to their clients and cause client to disconnect.
 	if err := setMulticastAll(conn, false); err != nil {
-		slog.Warn(
+		slog.Error(
 			"failed to restrict multicast socket to the joined group",
 			slog.String("address", addr),
 			slog.String("error", err.Error()),
@@ -334,7 +334,7 @@ func mcastConnect(w http.ResponseWriter, r *http.Request) (*mcastConn, bool) {
 	return mc, true
 }
 
-// iptvRelayrelays a multicast IPTV channel to HTTP
+// iptvRelay relays a multicast IPTV channel to HTTP
 func iptvRelay(w http.ResponseWriter, r *http.Request) {
 	mc, created := mcastConnect(w, r)
 	if mc == nil {
