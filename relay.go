@@ -299,6 +299,21 @@ func mcastConnect(w http.ResponseWriter, r *http.Request) (*mcastConn, bool) {
 		return nil, false
 	}
 
+	// net.ListenMulticastUDP binds the socket to the wildcard address, so on
+	// Linux it receives the packets of every group joined on the interface by
+	// default. Restrict it to the group joined on this socket, otherwise
+	// relays of different groups sharing the same port would forward the
+	// mixed streams to their clients and cause client to disconnect.
+	if err := setMulticastAll(conn, false); err != nil {
+		slog.Warn(
+			"failed to restrict multicast socket to the joined group",
+			slog.String("address", addr),
+			slog.String("error", err.Error()),
+		)
+		conn.Close()
+		return nil, false
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	mc := &mcastConn{
 		addr:      addr,
