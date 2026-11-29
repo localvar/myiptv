@@ -9,11 +9,13 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 )
 
+// Programme is the internal representation of a TV programme in the EPG.
 type Programme struct {
 	Start time.Time `json:"start"`
 	End   time.Time `json:"end"`
@@ -21,53 +23,94 @@ type Programme struct {
 	Desc  string    `json:"desc"`
 }
 
-var epgLock sync.Mutex
-var lastEPGUpdateTime time.Time
-var epgs map[string][]Programme
+// xmltvTimeFormat is the time format used by XMLTV, for example '20261129120000 +0800'.
+const xmltvTimeFormat = "20060102150405 -0700"
 
-// doUpdateEGP fetches EPG data from the configured EPG URL
-func doUpdateEPG() error {
+// xmltvChannel is the 'channel' element of an XMLTV document
+type xmltvChannel struct {
+	ID           string   `xml:"id,attr"`
+	DisplayNames []string `xml:"display-name"`
+}
+
+// xmltvProgramme is the 'programme' element of an XMLTV document
+type xmltvProgramme struct {
+	Start   string `xml:"start,attr"`
+	Stop    string `xml:"stop,attr"`
+	Channel string `xml:"channel,attr"`
+	Title   string `xml:"title"`
+	Desc    string `xml:"desc,omitempty"`
+}
+
+// xmltvDocument is the root 'tv' element of an XMLTV document. Channels
+// must come before programmes, encoding/xml keeps the field order.
+type xmltvDocument struct {
+	XMLName    xml.Name         `xml:"tv"`
+	Generator  string           `xml:"generator,attr,omitempty"`
+	Channels   []xmltvChannel   `xml:"channel"`
+	Programmes []xmltvProgramme `xml:"programme"`
+}
+
+// epgCache is the cache of EPG data.
+//
+// The cache is publish-once: fetchEPG builds a new map and updateEPGCache swaps
+// it in under lock, so readers may keep using epgs or a slice of it after
+// unlocking. Never modify a published map or its slices in place, publish a new
+// map instead, or the unlocked readers will race.
+//
+// updateLock serializes updates and is always taken before lock, never after.
+// The update path may read updateTime and successUpdateTime without lock,
+// because only it writes them; all other code must take lock.
+var epgCache struct {
+	epgs              map[string][]Programme
+	successUpdateTime time.Time
+	updateTime        time.Time
+	lock              sync.RWMutex
+	updateLock        sync.Mutex
+}
+
+// fetchEPG fetches EPG data from the configured EPG URL
+func fetchEPG() (map[string][]Programme, error) {
 	cfg := getConfig()
-	resp, err := http.Get(cfg.EPGURL)
+	client := http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Get(cfg.EPGURL)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("failed to fetch EPG: %s", resp.Status)
+	}
 
 	br := bufio.NewReader(resp.Body)
 	var body io.Reader = br
 	if magic, err := br.Peek(2); err != nil {
-		return err
-	} else if len(magic) < 2 {
-		return fmt.Errorf("failed to peek EPG response magic bytes")
+		return nil, err
 	} else if magic[0] != 0x1f || magic[1] != 0x8b {
 		// no op
-	} else if body, err = gzip.NewReader(br); err != nil {
-		return err
+	} else if zr, err := gzip.NewReader(br); err != nil {
+		return nil, err
+	} else {
+		defer zr.Close()
+		body = zr
 	}
 
-	newEPGs := make(map[string][]Programme)
+	epgs := make(map[string][]Programme)
 	channelGroupForEach(func(group *ChannelGroup) {
 		for _, ch := range group.Channels {
-			newEPGs[ch.Name] = nil
+			epgs[ch.Name] = nil
 		}
 	})
 	id2name := make(map[string]string)
 
-	now := time.Now()
-	today := Date(now)
-
+	today := Date(time.Now())
 	decoder := xml.NewDecoder(body)
 	for {
 		var st xml.StartElement
 		if t, err := decoder.Token(); err == io.EOF {
 			break
 		} else if err != nil {
-			slog.Warn(
-				"failed to get token",
-				slog.String("error", err.Error()),
-			)
-			continue
+			slog.Warn("failed to get token", slog.String("error", err.Error()))
+			return nil, err
 		} else if tt, ok := t.(xml.StartElement); !ok {
 			continue
 		} else {
@@ -75,10 +118,7 @@ func doUpdateEPG() error {
 		}
 
 		if st.Name.Local == "channel" {
-			var ch struct {
-				ID   string `xml:"id,attr"`
-				Name string `xml:"display-name"`
-			}
+			var ch xmltvChannel
 			if err = decoder.DecodeElement(&ch, &st); err != nil {
 				slog.Warn(
 					"failed to decode channel",
@@ -86,21 +126,17 @@ func doUpdateEPG() error {
 				)
 				continue
 			}
-			if _, ok := newEPGs[ch.Name]; ok {
-				id2name[ch.ID] = ch.Name
+			for _, name := range ch.DisplayNames {
+				if _, ok := epgs[name]; ok {
+					id2name[ch.ID] = name
+					break
+				}
 			}
 			continue
 		}
 
 		if st.Name.Local == "programme" {
-			var p struct {
-				Channel string `xml:"channel,attr"`
-				Start   string `xml:"start,attr"`
-				Stop    string `xml:"stop,attr"`
-				Title   string `xml:"title"`
-				Desc    string `xml:"desc"`
-			}
-
+			var p xmltvProgramme
 			if err = decoder.DecodeElement(&p, &st); err != nil {
 				slog.Warn(
 					"failed to decode programme",
@@ -110,12 +146,12 @@ func doUpdateEPG() error {
 			}
 
 			chName := id2name[p.Channel]
-			progs, ok := newEPGs[chName]
+			progs, ok := epgs[chName]
 			if !ok {
 				continue
 			}
 
-			start, err := time.Parse("20060102150405 -0700", p.Start)
+			start, err := time.Parse(xmltvTimeFormat, p.Start)
 			if err != nil {
 				slog.Warn(
 					"cannot parse programme start time",
@@ -125,7 +161,7 @@ func doUpdateEPG() error {
 				continue
 			}
 
-			end, err := time.Parse("20060102150405 -0700", p.Stop)
+			end, err := time.Parse(xmltvTimeFormat, p.Stop)
 			if err != nil {
 				slog.Warn(
 					"cannot parse programme stop time",
@@ -139,7 +175,7 @@ func doUpdateEPG() error {
 				continue
 			}
 
-			newEPGs[chName] = append(progs, Programme{
+			epgs[chName] = append(progs, Programme{
 				Start: start,
 				End:   end,
 				Title: p.Title,
@@ -148,39 +184,69 @@ func doUpdateEPG() error {
 		}
 	}
 
-	epgs = newEPGs
-	lastEPGUpdateTime = now
-	return nil
+	return epgs, nil
 }
 
-func updateEPG(force bool) error {
+func updateEPGCache(force bool) error {
 	if getConfig().EPGURL == "" {
-		return nil
+		return fmt.Errorf("empty EPG url")
 	}
-
-	epgLock.Lock()
-	defer epgLock.Unlock()
 
 	if !force {
-		if len(epgs) == 0 {
-			if time.Since(lastEPGUpdateTime) < 10*time.Minute {
-				return nil
-			}
-		} else if time.Since(lastEPGUpdateTime) < 6*time.Hour {
-			return nil
-		}
+		epgCache.lock.RLock()
+		force = epgCache.updateTime.IsZero()
+		epgCache.lock.RUnlock()
 	}
 
-	err := doUpdateEPG()
+	if force {
+		epgCache.updateLock.Lock()
+	} else if !epgCache.updateLock.TryLock() {
+		return nil
+	} else if time.Since(epgCache.successUpdateTime) < 6*time.Hour {
+		epgCache.updateLock.Unlock()
+		return nil
+	} else if time.Since(epgCache.updateTime) < 10*time.Minute {
+		epgCache.updateLock.Unlock()
+		return nil
+	}
+	defer epgCache.updateLock.Unlock()
+
+	epgs, err := fetchEPG()
+
+	epgCache.lock.Lock()
+	epgCache.updateTime = time.Now()
+	if err == nil {
+		epgCache.epgs = epgs
+		epgCache.successUpdateTime = epgCache.updateTime
+	}
+	epgCache.lock.Unlock()
+
 	if err == nil {
 		slog.Info("EPG has been updated")
 	} else {
 		slog.Error("failed to update EPG", slog.String("error", err.Error()))
 	}
+
 	return err
 }
 
 func iptvGetEPG(w http.ResponseWriter, r *http.Request) {
+	updateEPGCache(false)
+
+	switch strings.ToLower(r.URL.Query().Get("fmt")) {
+	case "", "json":
+		iptvGetEPGJSON(w, r)
+		return
+	case "xml", "xmltv":
+		iptvGetEPGXML(w, r)
+		return
+	default:
+		http.Error(w, "unsupported format", http.StatusBadRequest)
+		return
+	}
+}
+
+func iptvGetEPGJSON(w http.ResponseWriter, r *http.Request) {
 	ch := r.URL.Query().Get("ch")
 	if ch == "" {
 		http.Error(w, "missing channel name", http.StatusBadRequest)
@@ -198,14 +264,6 @@ func iptvGetEPG(w http.ResponseWriter, r *http.Request) {
 	}
 	end := start.AddDate(0, 0, 1)
 
-	updateEPG(false)
-
-	epgLock.Lock()
-	allProgs := epgs[ch]
-	epgLock.Unlock()
-
-	// TODO: format := r.URL.Query().Get("fmt")
-
 	type progJSONHelper struct {
 		Start string `json:"start"`
 		End   string `json:"end"`
@@ -213,8 +271,12 @@ func iptvGetEPG(w http.ResponseWriter, r *http.Request) {
 		Desc  string `json:"desc"`
 	}
 
+	epgCache.lock.RLock()
+	epgs := epgCache.epgs
+	epgCache.lock.RUnlock()
+
 	var progs []progJSONHelper
-	for _, p := range allProgs {
+	for _, p := range epgs[ch] {
 		if p.Start.Before(end) && p.End.After(start) {
 			progs = append(progs, progJSONHelper{
 				Start: p.Start.Format("15:04"),
@@ -236,6 +298,78 @@ func iptvGetEPG(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("}"))
 }
 
+func iptvGetEPGXML(w http.ResponseWriter, r *http.Request) {
+	displayNames := make(map[string]string)
+	channelGroupForEach(func(group *ChannelGroup) {
+		for _, c := range group.Channels {
+			if c.DisplayName != "" && c.DisplayName != c.Name {
+				displayNames[c.Name] = c.DisplayName
+			}
+		}
+	})
+
+	doc := xmltvDocument{Generator: "MyIPTV"}
+
+	epgCache.lock.RLock()
+	epgs := epgCache.epgs
+	epgCache.lock.RUnlock()
+
+	names := make([]string, 0, len(epgs))
+	for name, progs := range epgs {
+		if len(progs) == 0 {
+			continue
+		}
+		names = append(names, name)
+	}
+	// sort to make the output stable, map iteration is randomized
+	sort.Strings(names)
+
+	for _, name := range names {
+		dispNames := []string{name}
+		if dn, ok := displayNames[name]; ok {
+			dispNames = append(dispNames, dn)
+		}
+		doc.Channels = append(doc.Channels, xmltvChannel{
+			ID:           name,
+			DisplayNames: dispNames,
+		})
+
+		for _, p := range epgs[name] {
+			doc.Programmes = append(doc.Programmes, xmltvProgramme{
+				Start:   p.Start.Format(xmltvTimeFormat),
+				Stop:    p.End.Format(xmltvTimeFormat),
+				Channel: name,
+				Title:   p.Title,
+				Desc:    p.Desc,
+			})
+		}
+	}
+
+	w.Header().Set("Content-Type", "application/xml;charset=UTF-8")
+	w.Header().Set("Vary", "Accept-Encoding")
+
+	// the document may be several megabytes, so compress it when the client
+	// supports it. The output is not indented, indentation mostly adds size
+	// and no player makes any use of it.
+	var out io.Writer = w
+	if strings.Contains(strings.ToLower(r.Header.Get("Accept-Encoding")), "gzip") {
+		w.Header().Set("Content-Encoding", "gzip")
+		gw := gzip.NewWriter(w)
+		defer gw.Close()
+		out = gw
+	}
+
+	if _, err := io.WriteString(out, xml.Header); err != nil {
+		return
+	}
+	if err := xml.NewEncoder(out).Encode(doc); err != nil {
+		slog.Warn(
+			"failed to write EPG in XMLTV format",
+			slog.String("error", err.Error()),
+		)
+	}
+}
+
 func apiGetEPG(w http.ResponseWriter, r *http.Request) {
 	ch := r.PathValue("channel")
 	if ch == "" {
@@ -253,11 +387,11 @@ func apiGetEPG(w http.ResponseWriter, r *http.Request) {
 		start = tm
 	}
 
-	updateEPG(false)
+	updateEPGCache(false)
 
-	epgLock.Lock()
-	progs := epgs[ch]
-	epgLock.Unlock()
+	epgCache.lock.RLock()
+	progs := epgCache.epgs[ch]
+	epgCache.lock.RUnlock()
 
 	if !start.IsZero() {
 		end := start.AddDate(0, 0, 1)
@@ -280,8 +414,8 @@ func apiGetEPG(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(progs)
 }
 
-func apiUpdateEPG(w http.ResponseWriter, r *http.Request) {
-	err := updateEPG(true)
+func apiUpdateEPG(w http.ResponseWriter, _ *http.Request) {
+	err := updateEPGCache(true)
 	if err != nil {
 		msg := "failed to update EPG: " + err.Error()
 		http.Error(w, msg, http.StatusInternalServerError)

@@ -93,8 +93,14 @@ list is `http://{serverAddr}/iptv/channels`, e.g. `http://192.168.1.2:7709/iptv/
 If the IPTV app on the TV side requires `M3U8` format (such as Kodi), the URL of the channel
 list is `http://{serverAddr}/iptv/channels?fmt=m3u8`, e.g. `http://192.168.1.2:7709/iptv/channels?fmt=m3u8`.
 
-Currently, the EPG is provide only in JSON format of DIYP, its URL is
+The EPG is provided in two formats.
+
+If the IPTV app on the TV side uses the JSON format of DIYP, the URL of the EPG is
 `http://{serverAddr}/iptv/epg`, e.g. `http://192.168.1.2:7709/iptv/epg`.
+
+If the IPTV app on the TV side uses XMLTV format (such as Kodi), the URL of the EPG is
+`http://{serverAddr}/iptv/epg?fmt=xmltv`, e.g. `http://192.168.1.2:7709/iptv/epg?fmt=xmltv`.
+The XMLTV document always contains all channels.
 
 ## DDNS
 

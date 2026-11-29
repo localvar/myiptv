@@ -13,7 +13,7 @@
 			</a-space-compact>
 		</a-form-item>
 		<a-form-item label="源电子节目单：">
-			<a-input v-model:value="config.epgURL" />
+			<a-input v-model:value="config.epgURL" placeholder="支持 XML / GZIP 压缩的 XML，例如  http://example.com/e.xml.gz" />
 		</a-form-item>
 		<a-form-item label="组播网卡：">
 			<a-select v-model:value="config.mcastIface">
@@ -51,6 +51,9 @@
 		<a-form-item label="电子节目单（JSON）">
 			<a-typography-link :href="jsonEpg" :copyable="{text: jsonEpg}"> {{jsonEpg}} </a-typography-link>
 		</a-form-item>
+		<a-form-item label="电子节目单（XMLTV）">
+			<a-typography-link :href="xmlEpg" :copyable="{text: xmlEpg}"> {{xmlEpg}} </a-typography-link>
+		</a-form-item>
 	</a-form>	
 </template>
 
@@ -73,6 +76,7 @@ listInterfaceAndIPs().then((o) => {
 const txtChList = computed(() => `http://${selectedIP.value}:${selectedPort.value}/iptv/channels`);
 const m3uChList = computed(() => `http://${selectedIP.value}:${selectedPort.value}/iptv/channels?fmt=m3u8`);
 const jsonEpg = computed(() => `http://${selectedIP.value}:${selectedPort.value}/iptv/epg`);
+const xmlEpg = computed(() => `http://${selectedIP.value}:${selectedPort.value}/iptv/epg?fmt=xmltv`);
 
 const onSave = () => {
 	config.value.serverAddr = `${selectedIP.value}:${selectedPort.value}`;

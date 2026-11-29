@@ -69,7 +69,11 @@ $ ./myiptv
 
 如果你电视上安装的 IPTV 应用使用 `M3U8` 格式（比如 Kodi），则对应的频道列表链接为：`http://{serverAddr}/iptv/channels?fmt=m3u8`，例如 `http://192.168.1.2:7709/iptv/channels?fmt=m3u8`。
 
-电子节目单目前仅支持 DIYP 使用的 JSON 格式，对应的节目单链接为：`http://{serverAddr}/iptv/epg`，例如 `http://192.168.1.2:7709/iptv/epg`。
+电子节目单目前支持两种格式。
+
+如果你电视上安装的 IPTV 应用使用 DIYP 的 JSON 格式，则对应的节目单链接为：`http://{serverAddr}/iptv/epg`，例如 `http://192.168.1.2:7709/iptv/epg`。
+
+如果你电视上安装的 IPTV 应用使用 XMLTV 格式（比如 Kodi），则对应的节目单链接为：`http://{serverAddr}/iptv/epg?fmt=xmltv`，例如 `http://192.168.1.2:7709/iptv/epg?fmt=xmltv`。该链接返回的 XMLTV 文档始终包含所有频道。
 
 ## DDNS
 

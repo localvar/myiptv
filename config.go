@@ -208,7 +208,7 @@ var (
 
 	// config is the current configuration, it's an atomic value which
 	// points to a Config object.
-	config atomic.Value
+	config atomic.Pointer[Config]
 
 	channelGroups []ChannelGroup
 
@@ -219,7 +219,7 @@ var (
 
 // getConfig returns the current configuration.
 func getConfig() *Config {
-	return config.Load().(*Config)
+	return config.Load()
 }
 
 // getDDNSConfig returns the DDNS configuration.
