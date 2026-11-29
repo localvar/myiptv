@@ -16,7 +16,7 @@ import (
 )
 
 func getWANIP() (netip.Addr, error) {
-	var err error
+	err := errors.New("no WAN IP provider configured")
 
 	for _, url := range getDDNSConfig().WANIPProviders {
 		resp, e := http.Get(url)
@@ -41,6 +41,7 @@ func getWANIP() (netip.Addr, error) {
 
 		return addr, nil
 	}
+
 	return netip.Addr{}, err
 }
 
@@ -116,7 +117,13 @@ func getRecordID() (string, error) {
 		return "", err
 	}
 	if !result.Success {
-		return "", errors.New(result.Errors[0].Message)
+		if len(result.Errors) > 0 {
+			return "", errors.New(result.Errors[0].Message)
+		}
+		return "", errors.New("failed to get DNS record ID")
+	}
+	if len(result.Result) == 0 {
+		return "", errors.New("no DNS record found")
 	}
 
 	return result.Result[0].ID, nil

@@ -80,6 +80,6 @@ func iptvListChannels(w http.ResponseWriter, r *http.Request) {
 	case "", "txt", "text":
 		listChannelsInText(w, r)
 	default:
-		http.Error(w, "supported format", http.StatusBadRequest)
+		http.Error(w, "unsupported format", http.StatusBadRequest)
 	}
 }

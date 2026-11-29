@@ -27,7 +27,13 @@ var shutdown func(restart bool)
 
 func run() {
 	cfg := getConfig()
-	srv := &http.Server{Addr: cfg.ServerAddr}
+	srv := &http.Server{
+		Addr:              cfg.ServerAddr,
+		ReadHeaderTimeout: 60 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 16, // 64 KB
+	}
 
 	shutdown = func(restart bool) {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -65,6 +71,7 @@ func main() {
 	}
 
 	slog.Info("MyIPTV", slog.String("version", Version))
+	http.DefaultClient.Timeout = 30 * time.Second
 
 	loadConfig()
 	initDDNS()
@@ -78,6 +85,11 @@ func main() {
 			r.URL.Path = upath
 		}
 		upath = path.Clean(upath)
+
+		if isReservedPath(upath) {
+			http.NotFound(w, r)
+			return
+		}
 
 		if f, err := http.FS(dist).Open(upath); err == nil {
 			f.Close()
@@ -120,6 +132,15 @@ func main() {
 	<-signals
 
 	shutdown(false)
+}
+
+func isReservedPath(p string) bool {
+	for _, prefix := range []string{"/api", "/iptv"} {
+		if p == prefix || strings.HasPrefix(p, prefix+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // apiRestart restarts the relay server

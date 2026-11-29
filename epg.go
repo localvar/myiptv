@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -71,8 +72,7 @@ var epgCache struct {
 // fetchEPG fetches EPG data from the configured EPG URL
 func fetchEPG() (map[string][]Programme, error) {
 	cfg := getConfig()
-	client := http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Get(cfg.EPGURL)
+	resp, err := http.Get(cfg.EPGURL)
 	if err != nil {
 		return nil, err
 	}
@@ -292,10 +292,54 @@ func iptvGetEPGJSON(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json;charset=UTF-8")
-	fmt.Fprintf(w, `{"channel_name":"%s","date":"%s","epg_data":`, ch, date)
 
-	json.NewEncoder(w).Encode(progs)
-	w.Write([]byte("}"))
+	jsonEPG := struct {
+		ChannelName string           `json:"channel_name"`
+		Date        string           `json:"date"`
+		EpgData     []progJSONHelper `json:"epg_data"`
+	}{
+		ChannelName: ch,
+		Date:        date,
+		EpgData:     progs,
+	}
+
+	json.NewEncoder(w).Encode(jsonEPG)
+}
+
+func acceptsGzip(r *http.Request) bool {
+	var gzipQ, starQ float64
+	var hasGzip, hasStar bool
+
+	for _, part := range strings.Split(r.Header.Get("Accept-Encoding"), ",") {
+		coding, params, _ := strings.Cut(part, ";")
+		coding = strings.ToLower(strings.TrimSpace(coding))
+		if coding == "" {
+			continue
+		}
+
+		q := 1.0
+		for _, param := range strings.Split(params, ";") {
+			k, v, ok := strings.Cut(param, "=")
+			if !ok || !strings.EqualFold(strings.TrimSpace(k), "q") {
+				continue
+			}
+			if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
+				q = f
+			}
+		}
+
+		switch coding {
+		case "gzip":
+			hasGzip, gzipQ = true, q
+		case "*":
+			hasStar, starQ = true, q
+		}
+	}
+
+	if hasGzip {
+		return gzipQ > 0
+	}
+	return hasStar && starQ > 0
 }
 
 func iptvGetEPGXML(w http.ResponseWriter, r *http.Request) {
@@ -352,7 +396,7 @@ func iptvGetEPGXML(w http.ResponseWriter, r *http.Request) {
 	// supports it. The output is not indented, indentation mostly adds size
 	// and no player makes any use of it.
 	var out io.Writer = w
-	if strings.Contains(strings.ToLower(r.Header.Get("Accept-Encoding")), "gzip") {
+	if acceptsGzip(r) {
 		w.Header().Set("Content-Encoding", "gzip")
 		gw := gzip.NewWriter(w)
 		defer gw.Close()

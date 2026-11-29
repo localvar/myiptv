@@ -102,11 +102,11 @@ type DDNSConfig struct {
 
 // findBestIP finds the best IP address from the http server
 func findBestIP(m map[string][]string) string {
-	first := ""
+	first := "0.0.0.0"
 	for _, ips := range m {
 		for _, ip := range ips {
 			// we use the first IP by default
-			if first == "" {
+			if first == "0.0.0.0" {
 				first = ip
 			}
 			// but if there's a 192.168.x.x IP, we use it
@@ -212,7 +212,7 @@ var (
 
 	channelGroups []ChannelGroup
 
-	// though we use atomic.Value to store the configuration, we still need
+	// though we use atomic.Pointer to store the configuration, we still need
 	// the lock, because we need to update the configuration file.
 	configLock sync.Mutex
 )
