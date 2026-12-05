@@ -13,15 +13,15 @@ import (
 	"time"
 )
 
+const (
+	SigMPEGTS = 0x47
+	MPEGAudio = 0x0E
+	MPEGVideo = 0x20
+	MPEGTS    = 0x21
+)
+
 // extractPayload extracts the payload from the RTP packet
 func extractPayload(pkt []byte) []byte {
-	const (
-		SigMPEGTS = 0x47
-		MPEGAudio = 0x0E
-		MPEGVideo = 0x20
-		MPEGTS    = 0x21
-	)
-
 	// not a RTP packet
 	if pkt[0] == SigMPEGTS {
 		return pkt
@@ -55,17 +55,20 @@ func extractPayload(pkt []byte) []byte {
 		hdrLen += 4
 	case MPEGTS:
 	default:
-		slog.Debug("unknown payload type")
-		return nil
+		if pkt[1]&0x7F < 96 {
+			slog.Debug("unknown payload type")
+			return nil
+		}
 	}
 
 	// add length of extention headers
 	if pkt[0]&0x10 != 0 {
-		hdrLen += 4 * ((int(pkt[14]) << 8) + int(pkt[14+1]))
+		extLenOffset := 14 + 4*int(pkt[0]&0x0F)
+		hdrLen += 4 * ((int(pkt[extLenOffset]) << 8) + int(pkt[extLenOffset+1]))
 	}
 
 	// header may grow beyond the packet because of extension headers
-	if len(pkt) < hdrLen {
+	if len(pkt) <= hdrLen {
 		slog.Debug("RTP packet is shorter than header length")
 		return nil
 	}
@@ -409,7 +412,7 @@ RELAY_LOOP:
 }
 
 // apiListRelays lists all connections and clients
-func apiListRelays(w http.ResponseWriter, r *http.Request) {
+func apiListRelays(w http.ResponseWriter, _ *http.Request) {
 	type Client struct {
 		Addr      string    `json:"addr"`
 		CreatedAt time.Time `json:"createdAt"`
@@ -422,7 +425,7 @@ func apiListRelays(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result := make([]Conn, 0, 8)
-	mcastConns.Range(func(k, v any) bool {
+	mcastConns.Range(func(_, v any) bool {
 		mc := v.(*mcastConn)
 		conn := Conn{
 			Addr:      mc.addr,
@@ -450,7 +453,7 @@ func apiListRelays(w http.ResponseWriter, r *http.Request) {
 
 // apiCloseRelayConnection closes a relay connection (multicast connection),
 // this will also close all of its clients
-func apiCloseRelayConnection(w http.ResponseWriter, r *http.Request) {
+func apiCloseRelayConnection(_ http.ResponseWriter, r *http.Request) {
 	addr := r.PathValue("addr")
 	if v, ok := mcastConns.Load(addr); ok {
 		v.(*mcastConn).cancel()
@@ -458,7 +461,7 @@ func apiCloseRelayConnection(w http.ResponseWriter, r *http.Request) {
 }
 
 // apiCloseRelayClient closes a relay client of a relay connection
-func apiCloseRelayClient(w http.ResponseWriter, r *http.Request) {
+func apiCloseRelayClient(_ http.ResponseWriter, r *http.Request) {
 	addr := r.PathValue("addr")
 	client := r.PathValue("client")
 	if v, ok := mcastConns.Load(addr); ok {
