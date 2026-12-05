@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"embed"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io/fs"
 	"log"
@@ -154,5 +154,5 @@ func apiListInterfacesAndIPs(w http.ResponseWriter, r *http.Request) {
 
 	m := GetInterfacesAndIPs()
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(m)
+	json.MarshalWrite(w, m)
 }

@@ -1,7 +1,7 @@
 package main
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"log/slog"
 	"net/http"
 	"os"
@@ -257,7 +257,7 @@ func loadConfig() {
 
 	var allCfg allConfig
 	if f, err := os.Open(configPath); err == nil {
-		if err = json.NewDecoder(f).Decode(&allCfg); err != nil {
+		if err = json.UnmarshalRead(f, &allCfg); err != nil {
 			slog.Error(
 				"failed to decode configuration file",
 				slog.String("error", err.Error()),
@@ -316,13 +316,13 @@ func saveConfig(cfg *Config, chGrps []ChannelGroup) error {
 func apiGetConfig(w http.ResponseWriter, r *http.Request) {
 	cfg := getConfig()
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(cfg)
+	json.MarshalWrite(w, cfg)
 }
 
 // apiUpdateConfig updates and saves the configuration
 func apiUpdateConfig(w http.ResponseWriter, r *http.Request) {
 	var cfg Config
-	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
+	if err := json.UnmarshalRead(r.Body, &cfg); err != nil {
 		slog.Error(
 			"failed to decode request body",
 			slog.String("error", err.Error()),
@@ -363,14 +363,14 @@ func apiListChannelGroups(w http.ResponseWriter, r *http.Request) {
 	defer configLock.Unlock()
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(channelGroups)
+	json.MarshalWrite(w, channelGroups)
 }
 
 // apiUpdateChannelGroup updates the channel group
 func apiUpdateChannelGroups(w http.ResponseWriter, r *http.Request) {
 	var chGrps []ChannelGroup
 
-	if err := json.NewDecoder(r.Body).Decode(&chGrps); err != nil {
+	if err := json.UnmarshalRead(r.Body, &chGrps); err != nil {
 		slog.Error(
 			"failed to decode request body",
 			slog.String("error", err.Error()),

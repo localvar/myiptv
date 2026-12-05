@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -112,7 +112,7 @@ func getRecordID() (string, error) {
 		} `json:"errors"`
 	}
 
-	err = json.NewDecoder(resp.Body).Decode(&result)
+	err = json.UnmarshalRead(resp.Body, &result)
 	if err != nil {
 		return "", err
 	}

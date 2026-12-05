@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"log/slog"
 	"net"
 	"net/http"
@@ -445,7 +445,7 @@ func apiListRelays(w http.ResponseWriter, r *http.Request) {
 	})
 
 	w.Header().Set("Content-Type", "application/json;charset=UTF-8")
-	json.NewEncoder(w).Encode(result)
+	json.MarshalWrite(w, result)
 }
 
 // apiCloseRelayConnection closes a relay connection (multicast connection),
