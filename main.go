@@ -120,6 +120,10 @@ func main() {
 	http.HandleFunc("DELETE /api/relays/{addr}", apiCloseRelayConnection)
 	http.HandleFunc("DELETE /api/relays/{addr}/{client}", apiCloseRelayClient)
 
+	http.HandleFunc("POST /api/scan", apiStartScan)
+	http.HandleFunc("GET /api/scan", apiGetScan)
+	http.HandleFunc("DELETE /api/scan", apiStopScan)
+
 	// for IPTV clients
 	http.HandleFunc("GET /iptv/relay/{addr}", iptvRelay)
 	http.HandleFunc("GET /iptv/channels", iptvListChannels)
