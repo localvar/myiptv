@@ -9,11 +9,16 @@
 </template>
 
 <script setup lang="ts">
-import {ref} from 'vue';
-import {useRouter} from 'vue-router';
+import {ref, watch} from 'vue';
+import {useRoute, useRouter} from 'vue-router';
 
 const router = useRouter();
+const route = useRoute();
 const selectedKeys = ref<string[]>(['watch']);
+
+watch(() => route.path, path => {
+  selectedKeys.value = [path.split('/')[1] || 'watch'];
+}, { immediate: true });
 
 const onClick = ({key}: {key: string}) => {
   selectedKeys.value = [key];
