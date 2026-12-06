@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onUnmounted, onUpdated, defineExpose } from 'vue';
+import { ref, onMounted, onUnmounted, watch, defineExpose } from 'vue';
 import mpegts from 'mpegts.js';
 
 const emit = defineEmits(['error']);
@@ -28,8 +28,9 @@ const closePlayer = () => {
 	}
 };
 
-onUpdated(() => {
+const play = () => {
 	closePlayer();
+	if (!props.src) return;
 
 	const p = mpegts.createPlayer({
 		type: 'm2ts',
@@ -43,7 +44,10 @@ onUpdated(() => {
 	p.play();
 
 	player.value = p;
-});
+};
+
+onMounted(play);
+watch(() => props.src, play);
 
 onUnmounted(closePlayer);
 

@@ -1,7 +1,7 @@
 <template>
 	<a-layout>
 		<a-layout-content>
-			<MpegTsPlayer ref="videoPlayerRef" @error="onPlayerError" :src="source.toLowerCase().startsWith('http') ? source : `/iptv/relay/${source}`" width="100%" />
+			<MpegTsPlayer ref="videoPlayerRef" @error="onPlayerError" :src="!source ? '' : source.toLowerCase().startsWith('http') ? source : `/iptv/relay/${source}`" width="100%" />
 			<a-dropdown :trigger="['click']"">
 				<a class="ant-dropdown-link" @click.prevent>
 					<a-typography-text strong>频道：</a-typography-text>
