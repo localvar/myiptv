@@ -76,7 +76,7 @@
 						<template #title>
 							<a-space>
 								<a-checkbox v-model:checked="ch.selected" />
-								<a-typography>{{ch.displayName || ch.name}}</a-typography>
+								<a-typography-text :type="ch.hide ? 'secondary' : undefined">{{ch.displayName || ch.name}}</a-typography-text>
 							</a-space>
 						</template>
 
